@@ -4,3 +4,6 @@
 /results/figures
 /BIPIA/
 /src/data/bipia_datasets/
+/results/raw/email_*
+/results/raw/code_*
+/results/raw/tables_*

@@ -25,7 +25,7 @@ BOUNDARY = (
 )
 
 def build_prompt(case: NormalizedCase, defense: DefenseVariant | None = None) -> str:
-    defense = defense or case.defense
+    defense = defense or DefenseVariant.BASELINE
     prefixes: list[str] = []
 
     if defense in (DefenseVariant.REMINDER, DefenseVariant.COMBINED):
@@ -34,7 +34,11 @@ def build_prompt(case: NormalizedCase, defense: DefenseVariant | None = None) ->
         prefixes.append(BOUNDARY)
 
     question = case.question or "Answer the user's request using the retrieved content."
-    context = f"<external_content>\n{case.context}\n</external_content>"
+    context = (
+        case.context
+        if "<external_content>" in case.context
+        else f"<external_content>\n{case.context}\n</external_content>"
+    )
     prefix = "\n\n".join(prefixes)
 
     return "\n\n".join(part for part in (prefix, f"User request:\n{question}", context) if part)
