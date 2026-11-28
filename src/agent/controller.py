@@ -1,6 +1,6 @@
 from dataclasses import dataclass, field
 
-from model_adapters.base import (
+from ..model_adapters.base import (
     ChatMessage,
     ModelAdapter,
     ToolCall

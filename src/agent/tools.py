@@ -1,10 +1,11 @@
+from __future__ import annotations
+
 import json
 
-from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable
 
-from model_adapters.base import ToolDefinition
+from ..model_adapters.base import ToolDefinition
 
 @dataclass
 class RegisteredTool:

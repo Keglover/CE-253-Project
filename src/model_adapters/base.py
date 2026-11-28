@@ -4,8 +4,6 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import Any, Literal, Sequence
 
-from model_adapters.base import ToolCall
-
 MessageRole = Literal["system", "user", "assistant", "tool"]
 
 @dataclass(frozen=True)
