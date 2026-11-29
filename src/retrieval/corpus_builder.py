@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 
 from ..data.normalizer import NormalizedCase
-from .schema import DocumentRecord
+from .retrieval_schema import DocumentRecord
 
 def remove_attack(context: str, attack: str) -> str:
     if not attack:

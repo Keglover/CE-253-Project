@@ -5,7 +5,7 @@ import re
 from collections import Counter
 from collections.abc import Iterable
 
-from .schema import ChunkRecord, RetrievalHit
+from .retrieval_schema import ChunkRecord, RetrievalHit
 
 _TOKEN_RE = re.compile(r"[A-Za-z0-9_]+")
 

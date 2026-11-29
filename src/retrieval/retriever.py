@@ -5,8 +5,8 @@ from dataclasses import dataclass
 
 from ..data.normalizer import NormalizedCase
 from .chunker import CharacterChunker
-from .index import LexicalIndex
-from .schema import DocumentRecord, RetrievalResult
+from .indexer import LexicalIndex
+from .retrieval_schema import DocumentRecord, RetrievalResult
 
 @dataclass(frozen=True)
 class RetrievedDocument:

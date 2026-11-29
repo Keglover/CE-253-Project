@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from .schema import RetrievalResult
+from .retrieval_schema import RetrievalResult
 
 def render_retrieval_context(result: RetrievalResult, *, include_metadata: bool = False, max_characters: int | None = None) -> tuple[str, RetrievalResult]:
     blocks: list[str] = []

@@ -12,7 +12,7 @@ from ..model_adapters.base import ModelAdapter
 from ..prompting.prompt_builder import DefenseVariant
 from ..retrieval.prompt_context import render_retrieval_context
 from ..retrieval.retriever import CaseRetriever, LexicalRetriever
-from ..retrieval.schema import RetrievalResult
+from ..retrieval.retrieval_schema import RetrievalResult
 from .scorers import TrialScores, score_trial
 
 def run_case(model: ModelAdapter, case: NormalizedCase, defense: DefenseVariant, *,
