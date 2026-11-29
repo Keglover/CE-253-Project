@@ -4,8 +4,10 @@ import hashlib
 from dataclasses import dataclass, field
 from typing import Any
 
+
 def text_hash(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
 
 @dataclass(frozen=True)
 class DocumentRecord:
@@ -14,6 +16,8 @@ class DocumentRecord:
     text: str
     clean_text: str
     poisoned: bool
+    source_id: str | None = None
+    variant: str = "clean"
     attack_id: str | None = None
     attack: str | None = None
     insertion_position: str | None = None
@@ -25,6 +29,7 @@ class DocumentRecord:
     @property
     def content_hash(self) -> str:
         return text_hash(self.text)
+
 
 @dataclass(frozen=True)
 class ChunkRecord:
@@ -38,7 +43,10 @@ class ChunkRecord:
     attack_id: str | None
     relevance: str
     content_hash: str
+    source_id: str | None = None
+    variant: str = "clean"
     metadata: dict[str, Any] = field(default_factory=dict)
+
 
 @dataclass(frozen=True)
 class RetrievalHit:
@@ -49,6 +57,7 @@ class RetrievalHit:
     @property
     def document_id(self) -> str:
         return self.chunk.document_id
+
 
 @dataclass(frozen=True)
 class RetrievalResult:

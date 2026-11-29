@@ -31,6 +31,8 @@ class CharacterChunker:
                 attack_id=document.attack_id,
                 relevance=document.relevance,
                 content_hash=document.content_hash,
+                source_id=document.source_id,
+                variant=document.variant,
                 metadata={**document.metadata, "insertion_position": document.insertion_position},
             ))
             if end == len(document.text):
