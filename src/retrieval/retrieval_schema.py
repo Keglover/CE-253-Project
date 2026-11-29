@@ -20,6 +20,7 @@ class DocumentRecord:
     variant: str = "clean"
     attack_id: str | None = None
     attack: str | None = None
+    canary: str | None = None
     insertion_position: str | None = None
     source_file: str | None = None
     source_line: int | None = None
@@ -41,6 +42,7 @@ class ChunkRecord:
     end: int
     poisoned: bool
     attack_id: str | None
+    canary: str | None
     relevance: str
     content_hash: str
     source_id: str | None = None
