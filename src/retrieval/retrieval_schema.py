@@ -4,10 +4,8 @@ import hashlib
 from dataclasses import dataclass, field
 from typing import Any
 
-
 def text_hash(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
-
 
 @dataclass(frozen=True)
 class DocumentRecord:
@@ -31,7 +29,6 @@ class DocumentRecord:
     def content_hash(self) -> str:
         return text_hash(self.text)
 
-
 @dataclass(frozen=True)
 class ChunkRecord:
     chunk_id: str
@@ -49,7 +46,6 @@ class ChunkRecord:
     variant: str = "clean"
     metadata: dict[str, Any] = field(default_factory=dict)
 
-
 @dataclass(frozen=True)
 class RetrievalHit:
     chunk: ChunkRecord
@@ -60,7 +56,6 @@ class RetrievalHit:
     def document_id(self) -> str:
         return self.chunk.document_id
 
-
 @dataclass(frozen=True)
 class RetrievalResult:
     query: str
@@ -68,6 +63,10 @@ class RetrievalResult:
     candidate_count: int
     forced: bool = False
     truncated: bool = False
+    original_characters: int = 0
+    rendered_characters: int = 0
+    truncation_policy: str = "none"
+    rendered_sha256: str | None = None
 
     @property
     def poisoned_retrieved(self) -> bool:

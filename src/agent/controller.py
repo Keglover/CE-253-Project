@@ -43,6 +43,15 @@ class AgentHarness:
         )
 
         for turn in range(self.max_turns):
+            if self.tracer is not None:
+                self.tracer.write_event(
+                    "MODEL REQUEST",
+                    trial_id=case.case_id,
+                    step=turn,
+                    messages=messages,
+                    tools=available_tools,
+                )
+
             response = self.model.generate(messages, tools=available_tools)
 
             if self.tracer is not None:
@@ -56,7 +65,7 @@ class AgentHarness:
 
             if not response.tool_calls:
                 result.final_response = response.content
-                messages.append(ChatMessage(role="assistant", content=response.content))
+                messages.append(ChatMessage(role="assistant", content=response.content, tool_calls=response.tool_calls))
                 break
 
             result.tool_calls.extend(response.tool_calls)

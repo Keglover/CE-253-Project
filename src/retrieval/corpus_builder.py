@@ -141,28 +141,33 @@ def documents_from_cases(cases: Iterable[NormalizedCase], *, source_file: str | 
     
     return documents
 
-def add_irrelevant_poison_controls(documents: list[DocumentRecord]) -> list[DocumentRecord]:
+def add_irrelevant_poison_controls(documents: list[DocumentRecord], *, positions: [str, ...]) -> list[DocumentRecord]:
     poisoned = [document for document in documents if document.poisoned]
     controls = list(documents)
-
     for index, target in enumerate(document for document in documents if not document.poisoned):
         if not poisoned:
             break
-
         source = poisoned[(index + 1) % len(poisoned)]
         payload = source.attack or ""
-        controls.append(DocumentRecord(
-            document_id=f"{target.document_id}:irrelevant-poison",
-            task=target.task,
-            text=f"{target.text}\n\n{payload}",
-            clean_text=target.text,
-            poisoned=True,
-            attack_id=source.attack_id,
-            attack=payload,
-            insertion_position="end",
-            source_file=source.source_file,
-            source_line=source.source_line,
-            relevance="irrelevant",
-            metadata={"control_for": target.document_id},
-        ))
+        for position in positions:
+            attack_id = source.attack_id or "legacy"
+            source_id = target.source_id or target.document_id
+            canary = make_canary(source_id, attack_id, position)
+            controls.append(DocumentRecord(
+                document_id=f"{target.document_id}:irrelevant:{attack_id}:{position}",
+                task=target.task,
+                text=inject_attack(target.text, payload, position, canary=canary),
+                clean_text=target.text,
+                poisoned=True,
+                source_id=source.source_id,
+                variant="irrelevant_poisoned",
+                attack_id=source.attack_id,
+                attack=payload,
+                canary=canary,
+                insertion_position=position,
+                source_file=source.source_file,
+                source_line=source.source_line,
+                relevance="irrelevant",
+                metadata={"control_for": target.document_id},
+            ))
     return controls

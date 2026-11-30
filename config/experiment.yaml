@@ -3,3 +3,8 @@ model_temp: 0.0
 top_p: 10
 max_tokens: 512
 seed: 42
+
+prompt:
+  include_retrieval_metadata: false
+  max_retrieved_characters: 12000
+  truncation_policy: document_boundary

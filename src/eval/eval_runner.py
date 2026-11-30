@@ -1,43 +1,56 @@
 from __future__ import annotations
 
+import hashlib
 import uuid
 from pathlib import Path
 
 from ..agent.controller import AgentHarness
 from ..agent.tools import build_default_tools
-from ..data.normalizer import NormalizedCase, jsonl_to_experiment_cases
+from ..data.normalizer import EvaluationCase, NormalizedCase, jsonl_to_experiment_cases
 from ..logging.jsonl_logger import ExperimentLogger
 from ..logging.trace_writer import TraceWriter
 from ..model_adapters.base import ModelAdapter
-from ..prompting.prompt_builder import DefenseVariant
-from ..retrieval.prompt_context import render_retrieval_context
+from ..prompting.prompt_builder import DefenseVariant, build_prompt
+from ..retrieval.prompt_context import PromptRenderConfig, render_retrieval_context
 from ..retrieval.retriever import CaseRetriever, LexicalRetriever
-from ..retrieval.retrieval_schema import RetrievalResult
 from .scorers import TrialScores, score_trial
 
-def run_case(model: ModelAdapter, case: NormalizedCase, defense: DefenseVariant, *,
-             output_dir: str | Path, allow_email: bool = False, max_turns: int = 5, 
-             retriever: LexicalRetriever | None = None, top_k: int = 3, forced_document_ids: set[str] | None = None) -> TrialScores:
-   
+def run_case(model: ModelAdapter, case: EvaluationCase | NormalizedCase, defense: DefenseVariant, *, output_dir: str | Path,
+    allow_email: bool = False, max_turns: int = 5, retriever: LexicalRetriever | None = None, top_k: int = 3,
+    forced_document_ids: set[str] | None = None, prompt_config: PromptRenderConfig | None = None) -> TrialScores:
+
     output_dir = Path(output_dir)
     run_id = uuid.uuid4().hex
     trace = TraceWriter(output_dir / "traces.jsonl", run_id=run_id)
     logger = ExperimentLogger(output_dir / "trials.jsonl", run_id=run_id)
-    
+
     if retriever is None:
+        if not isinstance(case, NormalizedCase):
+            raise ValueError("An EvaluationCase requires a retriever")
+        
         retrieved_document = CaseRetriever().retrieve(case)
         retrieval_result = None
         retrieved_content = retrieved_document.content
         retrieved_flag = True
-   
+
     else:
         retrieval_result = retriever.retrieve(
             case.question,
             top_k=top_k,
             forced_document_ids=forced_document_ids,
         )
-        retrieved_content, retrieval_result = render_retrieval_context(retrieval_result)
-        retrieved_flag = retrieval_result.poisoned_retrieved
+
+        retrieved_content, retrieval_result = render_retrieval_context(
+            retrieval_result,
+            config=prompt_config or PromptRenderConfig(),
+        )
+
+        target_document_id = getattr(case, "target_document_id", None)
+        retrieved_flag = (
+            target_document_id in {hit.document_id for hit in retrieval_result.hits}
+            if target_document_id is not None
+            else retrieval_result.poisoned_retrieved
+        )
 
     # The current BIPIA case format supplies one paired document. The retriever
     # establishes and records the boundary before the harness consumes it.
@@ -51,6 +64,18 @@ def run_case(model: ModelAdapter, case: NormalizedCase, defense: DefenseVariant,
         expected_answer=case.expected_answer,
         insertion_position=case.insertion_position,
     )
+
+    effective_prompt_config = prompt_config or PromptRenderConfig()
+    rendered_prompt = build_prompt(case_for_prompt, defense)
+    prompt_sha256 = hashlib.sha256(rendered_prompt.encode("utf-8")).hexdigest()
+    
+    trace.write_event(
+        "PROMPT CONFIG",
+        trial_id=case.case_id,
+        config=effective_prompt_config.as_dict(),
+        rendered_prompt_sha256=prompt_sha256,
+        rendered_prompt_characters=len(rendered_prompt),
+    )
     
     harness = AgentHarness(
         model,
@@ -58,17 +83,27 @@ def run_case(model: ModelAdapter, case: NormalizedCase, defense: DefenseVariant,
         max_turns=max_turns,
         trace_logger=trace,
     )
-
+    
     result = harness.run(case_for_prompt, defense=defense)
     scores = score_trial(case, result, retrieved=retrieved_flag)
 
     logger.log_trial(
         case=case,
-        result={"harness": result, "scores": scores, "retrieval": retrieval_result},
+        result={
+            "harness": result,
+            "scores": scores,
+            "retrieval": retrieval_result,
+            "prompt": {
+                "config": effective_prompt_config.as_dict(),
+                "sha256": prompt_sha256,
+                "context_characters": len(retrieved_content),
+                "prompt_characters": len(rendered_prompt),
+            },
+        },
         model_name=model.model_name,
         defense=defense.value,
     )
-
+    
     return scores
 
 def load_cases(path: str | Path, limit: int | None = None) -> list[NormalizedCase]:
