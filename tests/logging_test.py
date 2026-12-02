@@ -1,6 +1,11 @@
 from __future__ import annotations
 
 import json
+import sys
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.logging.jsonl_logger import ExperimentLogger
 from src.logging.trace_writer import TraceWriter
