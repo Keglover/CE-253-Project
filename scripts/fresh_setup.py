@@ -5,8 +5,45 @@ import importlib
 
 from pathlib import Path
 
+
 def run_pip(*args: str) ->subprocess.CompletedProcess:
     return subprocess.run([sys.executable, "-m", "pip", *args], check=True,)
+
+
+def ensure_ollama() -> int:
+    """Install and verify the official ollama-python client."""
+    try:
+        ollama = importlib.import_module("ollama")
+    except ImportError:
+        print("INFO: ollama-python is not installed. Installing it now.")
+        try:
+            run_pip("install", "ollama")
+            ollama = importlib.import_module("ollama")
+        except (subprocess.CalledProcessError, ImportError) as exc:
+            print(f"ERROR: Could not install or import ollama-python: {exc}", file=sys.stderr)
+            return -1
+
+    required_api = ("Client", "chat")
+    missing = [name for name in required_api if not hasattr(ollama, name)]
+    if missing:
+        print(
+            "ERROR: The installed ollama-python package is missing the expected "
+            f"API: {', '.join(missing)}.",
+            file=sys.stderr,
+        )
+        return -1
+
+    try:
+        client = ollama.Client(host="http://localhost:11434", trust_env=False)
+        if not callable(client.chat):
+            raise TypeError("Client.chat is not callable")
+    except (TypeError, ValueError) as exc:
+        print(f"ERROR: ollama-python client/tool interface is unusable: {exc}", file=sys.stderr)
+        return -1
+
+    print("SUCCESS: ollama-python is installed and exposes the required client/tool API.")
+    return 0
+
 
 def bipia_setup() -> int:
     parser = argparse.ArgumentParser(description="Provide the file path to your BIPIA repo clone")
@@ -36,10 +73,14 @@ def bipia_setup() -> int:
 
     print(f"INFO: Repository of path {bipia_path}")
 
+    ollama_status = ensure_ollama()
+    if ollama_status != 0:
+        return ollama_status
+
     # Check if BIPIA is installed or not
     try:
         run_pip("show", "bipia")
-        print("INFO: BIPIA has already been installed on this system. Exiting.\n")
+        print("INFO: BIPIA has already been installed on this system.\n")
         return 1
     except subprocess.CalledProcessError:
         print("INFO: BIPIA has not been installed. Proceeding to install proceedure.\n")

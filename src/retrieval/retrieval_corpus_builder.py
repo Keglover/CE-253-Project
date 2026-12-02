@@ -6,8 +6,9 @@ import sys
 from dataclasses import asdict
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT_ROOT))
+print(PROJECT_ROOT)
 
 from src.data.normalizer import build_evaluation_cases, load_attack_specs, load_source_documents
 from src.retrieval.corpus_builder import documents_from_sources, irrelevant_documents_from_sources

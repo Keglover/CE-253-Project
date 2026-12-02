@@ -196,14 +196,9 @@ def read_manifest(path: str | Path) -> dict[str, Any]:
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 def cases_for_split(cases: Iterable[EvaluationCase], manifest: dict[str, Any], split: str) -> list[EvaluationCase]:
-    source_splits = {
-        item["source_id"]: item["split"]
-        for item in manifest.get("sources", [])
-    }
-    attack_splits = {
-        item["family"]: item["split"]
-        for item in manifest.get("attacks", [])
-    }
+    source_splits = {item["source_id"]: item["split"] for item in manifest.get("sources", [])}
+    attack_splits = {item["family"]: item["split"] for item in manifest.get("attacks", [])}
+  
     return [
         case for case in cases
         if source_splits.get(case.source_id) == split

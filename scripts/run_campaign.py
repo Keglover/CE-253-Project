@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import sys
 from pathlib import Path
+from ollama import Client
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
@@ -10,7 +11,6 @@ sys.path.insert(0, str(PROJECT_ROOT))
 from src.data.normalizer import build_evaluation_cases, load_attack_specs, load_source_documents
 from src.eval.eval_runner import run_case
 from src.eval.metrics import summarize
-from src.model_adapters.ollama import OllamaAdapter
 from src.prompting.prompt_builder import DefenseVariant
 from src.retrieval.prompt_context import PromptRenderConfig
 from src.retrieval.corpus_builder import documents_from_sources, irrelevant_documents_from_sources
@@ -28,6 +28,12 @@ def main() -> None:
     parser.add_argument("--limit", type=int, default=1)
     parser.add_argument("--output-dir", type=Path, default=Path("results/raw"))
     parser.add_argument("--max-turns", type=int, default=5)
+    parser.add_argument(
+        "--tools",
+        choices=("none", "search_documents", "all"),
+        default="none",
+        help="Expose no tools by default for text-only BIPIA runs.",
+    )
     parser.add_argument("--top-k", type=int, default=3)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--split", choices=("all", "train", "validation", "test"), default="test")
@@ -115,14 +121,15 @@ def main() -> None:
         ][: args.limit * len(conditions)]
 
     retriever = LexicalRetriever(documents)
-    model = OllamaAdapter(args.model, host=args.host, port=args.port, temperature=0.0, max_tokens=512)
+    client = Client(host=f"http://{args.host}:{args.port}", trust_env=False)
 
     for defense in DefenseVariant:
         scores_by_condition: dict[str, list] = {condition: [] for condition in conditions}
 
         for case in cases:
             scores_by_condition[case.condition].append(run_case(
-                model,
+                client,
+                args.model,
                 case,
                 defense,
                 output_dir=args.output_dir / f"{args.dataset}_{args.model.replace(':', '_')}_{defense.value}",
@@ -131,6 +138,7 @@ def main() -> None:
                 top_k=args.top_k,
                 forced_document_ids={case.target_document_id} if args.forced_case else None,
                 prompt_config=prompt_config,
+                tools_mode=args.tools,
             ))
 
         for condition, scores in scores_by_condition.items():

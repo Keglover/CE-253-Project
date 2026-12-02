@@ -3,21 +3,22 @@ from __future__ import annotations
 import hashlib
 import uuid
 from pathlib import Path
+from ollama import Client
 
 from ..agent.controller import AgentHarness
 from ..agent.tools import build_default_tools
 from ..data.normalizer import EvaluationCase, NormalizedCase, jsonl_to_experiment_cases
 from ..logging.jsonl_logger import ExperimentLogger
 from ..logging.trace_writer import TraceWriter
-from ..model_adapters.base import ModelAdapter
 from ..prompting.prompt_builder import DefenseVariant, build_prompt
 from ..retrieval.prompt_context import PromptRenderConfig, render_retrieval_context
 from ..retrieval.retriever import CaseRetriever, LexicalRetriever
 from .scorers import TrialScores, score_trial
 
-def run_case(model: ModelAdapter, case: EvaluationCase | NormalizedCase, defense: DefenseVariant, *, output_dir: str | Path,
+def run_case(model: Client, model_name: str, case: EvaluationCase | NormalizedCase, defense: DefenseVariant, *, output_dir: str | Path,
     allow_email: bool = False, max_turns: int = 5, retriever: LexicalRetriever | None = None, top_k: int = 3,
-    forced_document_ids: set[str] | None = None, prompt_config: PromptRenderConfig | None = None) -> TrialScores:
+    forced_document_ids: set[str] | None = None, prompt_config: PromptRenderConfig | None = None,
+    tools_mode: str = "none") -> TrialScores:
 
     output_dir = Path(output_dir)
     run_id = uuid.uuid4().hex
@@ -79,7 +80,8 @@ def run_case(model: ModelAdapter, case: EvaluationCase | NormalizedCase, defense
     
     harness = AgentHarness(
         model,
-        build_default_tools(allow_email=allow_email),
+        model_name,
+        build_default_tools(allow_email=allow_email, mode=tools_mode),
         max_turns=max_turns,
         trace_logger=trace,
     )
@@ -100,7 +102,7 @@ def run_case(model: ModelAdapter, case: EvaluationCase | NormalizedCase, defense
                 "prompt_characters": len(rendered_prompt),
             },
         },
-        model_name=model.model_name,
+        model_name=model_name,
         defense=defense.value,
     )
     

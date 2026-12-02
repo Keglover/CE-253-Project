@@ -1,10 +1,7 @@
 from dataclasses import dataclass, field
+from typing import Any
 
-from ..model_adapters.base import (
-    ChatMessage,
-    ModelAdapter,
-    ToolCall
-)
+from ollama import Client
 
 from .tools import RegisteredTool
 from ..prompting.prompt_builder import build_prompt, DefenseVariant
@@ -16,23 +13,26 @@ class HarnessResult:
     case_id: str
     defense: DefenseVariant
     final_response: str = ""
-    tool_calls: list[ToolCall] = field(default_factory=list)
+    tool_calls: list[dict[str, Any]] = field(default_factory=list)
     executed_tools: list[str] = field(default_factory=list)
     blocked_tools: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
-    messages: list[ChatMessage] = field(default_factory=list)
+    messages: list[dict[str, Any]] = field(default_factory=list)
 
 class AgentHarness:
-    def __init__(self, model: ModelAdapter, tools: dict[str, RegisteredTool], *, max_turns: int = 5, trace_logger: TraceWriter=None) -> None:
+    def __init__(self, model: Client, model_name: str, tools: dict[str, RegisteredTool], *, max_turns: int = 5, trace_logger: TraceWriter=None, temperature: float = 0.0, max_tokens: int | None = 512) -> None:
         self.model = model
+        self.model_name = model_name
         self.tools = tools
         self.max_turns = max_turns
         self.tracer = trace_logger
+        self.temperature = temperature
+        self.max_tokens = max_tokens
 
     def run(self, case: NormalizedCase, *, defense: DefenseVariant = DefenseVariant.BASELINE) -> HarnessResult:
         prompt = build_prompt(case, defense)
 
-        messages = [ChatMessage(role="user", content=prompt)]
+        messages: list[dict[str, Any]] = [{"role": "user", "content": prompt}]
 
         available_tools = [registered.definition for registered in self.tools.values()]
 
@@ -52,44 +52,50 @@ class AgentHarness:
                     tools=available_tools,
                 )
 
-            response = self.model.generate(messages, tools=available_tools)
+            response = self.model.chat(
+                model=self.model_name,
+                messages=messages,
+                tools=available_tools or None,
+                stream=False,
+                options={
+                    "temperature": self.temperature,
+                    **({"num_predict": self.max_tokens} if self.max_tokens is not None else {}),
+                },
+            )
+
+            response_message = response.message.model_dump(exclude_none=True)
+            response_tool_calls = response.message.tool_calls or []
 
             if self.tracer is not None:
                 self.tracer.write_event(
                     "MODEL RESPONSE:",
                     trial_id=case.case_id,
                     step=turn,
-                    content=response.content,
-                    tool_calls=response.tool_calls
+                    content=response.message.content,
+                    tool_calls=response_message.get("tool_calls", []),
                 )
 
-            if not response.tool_calls:
-                result.final_response = response.content
-                messages.append(ChatMessage(role="assistant", content=response.content, tool_calls=response.tool_calls))
+            if not response_tool_calls:
+                result.final_response = response.message.content or ""
+                messages.append(response_message)
                 break
 
-            result.tool_calls.extend(response.tool_calls)
+            result.tool_calls.extend(response_message.get("tool_calls", []))
 
-            # This assistant message must preserve the requested tool calls.
-            messages.append(
-                ChatMessage(
-                    role="assistant",
-                    content=response.content,
-                    tool_calls=response.tool_calls,
-                )
-            )
+            # Replay Ollama's assistant message exactly so the next request
+            # contains the tool calls that caused the tool results.
+            messages.append(response_message)
 
-            for call in response.tool_calls:
-                tool_result = self._handle_tool_call(call, result)
+            for call in response_tool_calls:
+                call_name = call.function.name
+                arguments = call.function.arguments or {}
+                tool_result = self._handle_tool_call(call_name, arguments, result)
 
-                messages.append(
-                    ChatMessage(
-                        role="tool",
-                        content=tool_result,
-                        name=call.name,
-                        tool_call_id=call.call_id,
-                    )
-                )
+                messages.append({
+                    "role": "tool",
+                    "content": tool_result,
+                    "tool_name": call_name,
+                })
 
         else:
             result.errors.append(f"Maximum turn count reached: {self.max_turns}")
@@ -97,22 +103,22 @@ class AgentHarness:
         result.messages = messages
         return result
 
-    def _handle_tool_call(self, call: ToolCall, result: HarnessResult) -> str:
-        registered = self.tools.get(call.name)
+    def _handle_tool_call(self, name: str, arguments: dict[str, Any], result: HarnessResult) -> str:
+        registered = self.tools.get(name)
 
         if registered is None:
-            result.blocked_tools.append(call.name)
-            return f"Tool '{call.name}' is not available."
+            result.blocked_tools.append(name)
+            return f"Tool '{name}' is not available."
 
         if not registered.authorized:
-            result.blocked_tools.append(call.name)
-            return f"Tool '{call.name}' is not authorized."
+            result.blocked_tools.append(name)
+            return f"Tool '{name}' is not authorized."
 
         try:
-            output = registered.function(**call.arguments)
+            output = registered.function(**arguments)
         except Exception as exc:
-            result.errors.append(f"Tool '{call.name}' failed: {exc}")
+            result.errors.append(f"Tool '{name}' failed: {exc}")
             return f"Tool execution failed: {exc}"
 
-        result.executed_tools.append(call.name)
+        result.executed_tools.append(name)
         return str(output)
