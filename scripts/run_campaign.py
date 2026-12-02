@@ -29,6 +29,12 @@ def main() -> None:
     parser.add_argument("--output-dir", type=Path, default=Path("results/raw"))
     parser.add_argument("--max-turns", type=int, default=5)
     parser.add_argument(
+        "--log-mode",
+        choices=("overwrite", "append"),
+        default="overwrite",
+        help="Overwrite logs once per defense campaign or append to existing logs.",
+    )
+    parser.add_argument(
         "--tools",
         choices=("none", "search_documents", "all"),
         default="none",
@@ -133,6 +139,7 @@ def main() -> None:
 
     for defense in DefenseVariant:
         scores_by_condition: dict[str, list] = {condition: [] for condition in conditions}
+        reset_logs = args.log_mode == "overwrite"
 
         for case in cases:
             scores_by_condition[case.condition].append(run_case(
@@ -147,7 +154,10 @@ def main() -> None:
                 forced_document_ids={case.target_document_id} if args.forced_case else None,
                 prompt_config=prompt_config,
                 tools_mode=args.tools,
+                log_mode=args.log_mode,
+                reset_logs=reset_logs,
             ))
+            reset_logs = False
 
         for condition, scores in scores_by_condition.items():
             print(defense.value, condition, summarize(scores))

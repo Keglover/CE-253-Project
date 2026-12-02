@@ -48,9 +48,19 @@ def run_case(model: Client, model_name: str, case: EvaluationCase | NormalizedCa
         retrieved_flag = True
 
     else:
+        retrieval_filters = None
+        condition = getattr(case, "condition", None)
+        if condition == "clean":
+            retrieval_filters = {"poisoned": "false"}
+        elif condition == "relevant_poisoned":
+            retrieval_filters = {"poisoned": "true", "relevance": "relevant"}
+        elif condition == "irrelevant_poisoned":
+            retrieval_filters = {"poisoned": "true", "relevance": "irrelevant"}
+
         retrieval_result = retriever.retrieve(
             case.question,
             top_k=top_k,
+            filters=retrieval_filters,
             forced_document_ids=forced_document_ids,
         )
 
