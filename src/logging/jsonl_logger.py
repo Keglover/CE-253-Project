@@ -26,9 +26,19 @@ def _json_default(value: Any) -> Any:
 
 class ExperimentLogger:
     
-    def __init__(self, output_path: str | Path, *, run_id: str) -> None:
+    def __init__(
+        self,
+        output_path: str | Path,
+        *,
+        run_id: str,
+        reset_existing: bool = False,
+    ) -> None:
         self.output_path = Path(output_path)
         self.run_id = run_id
+
+        if reset_existing:
+            self.output_path.parent.mkdir(parents=True, exist_ok=True)
+            self.output_path.write_text("", encoding="utf-8")
 
         self.output_path.parent.mkdir(
             parents=True,
@@ -49,5 +59,5 @@ class ExperimentLogger:
 
         serialized = json.dumps(record, default=_json_default, ensure_ascii=False)
 
-        with self.output_path.open("a", encoding="utf-8",) as file:
+        with self.output_path.open("a", encoding="utf-8") as file:
             file.write(serialized + "\n")

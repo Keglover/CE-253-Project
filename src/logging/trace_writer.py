@@ -23,10 +23,20 @@ def _json_default(value: Any) -> Any:
     )
 
 class TraceWriter:
-    def __init__(self, output_path: str | Path, *, run_id: str) -> None:
+    def __init__(
+        self,
+        output_path: str | Path,
+        *,
+        run_id: str,
+        reset_existing: bool = False,
+    ) -> None:
         self.output_path = Path(output_path)
         self.run_id = run_id
         self.sequence = 0
+
+        if reset_existing:
+            self.output_path.parent.mkdir(parents=True, exist_ok=True)
+            self.output_path.write_text("", encoding="utf-8")
 
         self.output_path.parent.mkdir(
             parents=True,

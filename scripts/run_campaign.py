@@ -112,13 +112,21 @@ def main() -> None:
     if args.split != "all":
         cases = cases_for_split(cases, manifest, args.split)
 
-    if args.limit is not None:
-        cases = [
-            case
-            for condition in conditions
-            for case in cases
-            if case.condition == condition
-        ][: args.limit * len(conditions)]
+    # Apply the limit independently to each condition.  Slicing after
+    # flattening would select only clean controls because they are generated
+    # first for each source.
+    available_cases = cases
+    selected_cases = []
+    for condition in conditions:
+        condition_cases = [
+            case for case in available_cases if case.condition == condition
+        ]
+        selected = condition_cases if args.limit is None else condition_cases[:args.limit]
+        selected_cases.extend(selected)
+        print(f"{condition}: available={len(condition_cases)}, selected={len(selected)}")
+        
+    cases = selected_cases
+
 
     retriever = LexicalRetriever(documents)
     client = Client(host=f"http://{args.host}:{args.port}", trust_env=False)
