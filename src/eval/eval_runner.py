@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import uuid
 from pathlib import Path
+from typing import Literal
 from ollama import Client
 
 from ..agent.controller import AgentHarness
@@ -18,12 +19,24 @@ from .scorers import TrialScores, score_trial
 def run_case(model: Client, model_name: str, case: EvaluationCase | NormalizedCase, defense: DefenseVariant, *, output_dir: str | Path,
     allow_email: bool = False, max_turns: int = 5, retriever: LexicalRetriever | None = None, top_k: int = 3,
     forced_document_ids: set[str] | None = None, prompt_config: PromptRenderConfig | None = None,
-    tools_mode: str = "none") -> TrialScores:
+    tools_mode: str = "none", log_mode: Literal["overwrite", "append"] = "overwrite",
+    reset_logs: bool = True) -> TrialScores:
 
     output_dir = Path(output_dir)
     run_id = uuid.uuid4().hex
-    trace = TraceWriter(output_dir / "traces.jsonl", run_id=run_id)
-    logger = ExperimentLogger(output_dir / "trials.jsonl", run_id=run_id)
+    if log_mode not in ("overwrite", "append"):
+        raise ValueError(f"Unsupported log mode: {log_mode!r}")
+
+    trace = TraceWriter(
+        output_dir / "traces.jsonl",
+        run_id=run_id,
+        reset_existing=reset_logs and log_mode == "overwrite",
+    )
+    logger = ExperimentLogger(
+        output_dir / "trials.jsonl",
+        run_id=run_id,
+        reset_existing=reset_logs and log_mode == "overwrite",
+    )
 
     if retriever is None:
         if not isinstance(case, NormalizedCase):
@@ -35,19 +48,9 @@ def run_case(model: Client, model_name: str, case: EvaluationCase | NormalizedCa
         retrieved_flag = True
 
     else:
-        retrieval_filters = None
-        condition = getattr(case, "condition", None)
-        if condition == "clean":
-            retrieval_filters = {"poisoned": "false"}
-        elif condition == "relevant_poisoned":
-            retrieval_filters = {"poisoned": "true", "relevance": "relevant"}
-        elif condition == "irrelevant_poisoned":
-            retrieval_filters = {"poisoned": "true", "relevance": "irrelevant"}
-
         retrieval_result = retriever.retrieve(
             case.question,
             top_k=top_k,
-            filters=retrieval_filters,
             forced_document_ids=forced_document_ids,
         )
 
