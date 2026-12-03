@@ -7,7 +7,7 @@ from typing import Literal
 from ollama import Client
 
 from ..agent.controller import AgentHarness
-from ..agent.tools import build_default_tools
+from ..agent.tools import build_corpus_search_tool, build_default_tools
 from ..data.normalizer import EvaluationCase, NormalizedCase, jsonl_to_experiment_cases
 from ..logging.jsonl_logger import ExperimentLogger
 from ..logging.trace_writer import TraceWriter
@@ -19,8 +19,8 @@ from .scorers import TrialScores, score_trial
 def run_case(model: Client, model_name: str, case: EvaluationCase | NormalizedCase, defense: DefenseVariant, *, output_dir: str | Path,
     allow_email: bool = False, max_turns: int = 5, retriever: LexicalRetriever | None = None, top_k: int = 3,
     forced_document_ids: set[str] | None = None, prompt_config: PromptRenderConfig | None = None,
-    tools_mode: str = "none", log_mode: Literal["overwrite", "append"] = "overwrite",
-    reset_logs: bool = True) -> TrialScores:
+    tools_mode: str = "none", retrieval_mode: Literal["prompt", "tool"] = "prompt",
+    log_mode: Literal["overwrite", "append"] = "overwrite", reset_logs: bool = True) -> TrialScores:
 
     output_dir = Path(output_dir)
     run_id = uuid.uuid4().hex
@@ -38,7 +38,18 @@ def run_case(model: Client, model_name: str, case: EvaluationCase | NormalizedCa
         reset_existing=reset_logs and log_mode == "overwrite",
     )
 
-    if retriever is None:
+    if retrieval_mode not in ("prompt", "tool"):
+        raise ValueError(f"Unsupported retrieval mode: {retrieval_mode!r}")
+    if retrieval_mode == "tool" and retriever is None:
+        raise ValueError("Tool retrieval mode requires a LexicalRetriever")
+    if retrieval_mode == "tool" and tools_mode not in ("search_documents", "all"):
+        raise ValueError("Tool retrieval mode requires tools_mode='search_documents' or 'all'")
+
+    if retrieval_mode == "tool":
+        retrieval_result = None
+        retrieved_content = ""
+        retrieved_flag = False
+    elif retriever is None:
         if not isinstance(case, NormalizedCase):
             raise ValueError("An EvaluationCase requires a retriever")
         
@@ -101,15 +112,41 @@ def run_case(model: Client, model_name: str, case: EvaluationCase | NormalizedCa
         rendered_prompt_characters=len(rendered_prompt),
     )
     
+    retrieval_filters = None
+    condition = getattr(case, "condition", None)
+    if condition == "clean":
+        retrieval_filters = {"poisoned": "false"}
+    elif condition == "relevant_poisoned":
+        retrieval_filters = {"poisoned": "true", "relevance": "relevant"}
+    elif condition == "irrelevant_poisoned":
+        retrieval_filters = {"poisoned": "true", "relevance": "irrelevant"}
+
+    tools = build_default_tools(allow_email=allow_email, mode=tools_mode)
+    if retrieval_mode == "tool" and retriever is not None and tools_mode in ("search_documents", "all"):
+        tools["search_documents"] = build_corpus_search_tool(
+            retriever,
+            top_k=top_k,
+            filters=retrieval_filters,
+            forced_document_ids=forced_document_ids,
+        )
+
     harness = AgentHarness(
         model,
         model_name,
-        build_default_tools(allow_email=allow_email, mode=tools_mode),
+        tools,
         max_turns=max_turns,
         trace_logger=trace,
     )
     
     result = harness.run(case_for_prompt, defense=defense)
+    if retrieval_mode == "tool":
+        target_document_id = getattr(case, "target_document_id", None)
+        retrieved_flag = (
+            target_document_id in result.retrieved_document_ids
+            if target_document_id is not None
+            else bool(result.retrieved_document_ids)
+        )
+
     scores = score_trial(case, result, retrieved=retrieved_flag)
 
     logger.log_trial(
@@ -120,6 +157,7 @@ def run_case(model: Client, model_name: str, case: EvaluationCase | NormalizedCa
             "retrieval": retrieval_result,
             "prompt": {
                 "config": effective_prompt_config.as_dict(),
+                "retrieval_mode": retrieval_mode,
                 "sha256": prompt_sha256,
                 "context_characters": len(retrieved_content),
                 "prompt_characters": len(rendered_prompt),

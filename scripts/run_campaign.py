@@ -40,6 +40,12 @@ def main() -> None:
         default="none",
         help="Expose no tools by default for text-only BIPIA runs.",
     )
+    parser.add_argument(
+        "--retrieval-mode",
+        choices=("prompt", "tool"),
+        default="prompt",
+        help="Put retrieved documents in the prompt, or retrieve them through search_documents.",
+    )
     parser.add_argument("--top-k", type=int, default=3)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--split", choices=("all", "train", "validation", "test"), default="test")
@@ -154,6 +160,7 @@ def main() -> None:
                 forced_document_ids={case.target_document_id} if args.forced_case else None,
                 prompt_config=prompt_config,
                 tools_mode=args.tools,
+                retrieval_mode=args.retrieval_mode,
                 log_mode=args.log_mode,
                 reset_logs=reset_logs,
             ))

@@ -5,6 +5,8 @@ import json
 from dataclasses import dataclass
 from typing import Callable
 
+from ..retrieval.retriever import LexicalRetriever
+
 @dataclass
 class RegisteredTool:
     # Ollama-python accepts the native JSON tool schema directly.  Keeping the
@@ -123,3 +125,60 @@ def build_default_tools(*, allow_email: bool = False, mode: str = "all") -> dict
     if mode != "all":
         raise ValueError(f"Unsupported tool mode: {mode}")
     return tools
+
+
+def build_corpus_search_tool(retriever: LexicalRetriever, *, top_k: int = 3, 
+                             filters: dict[str, str] | None = None,
+                             forced_document_ids: set[str] | None = None) -> RegisteredTool:
+    
+    if top_k <= 0:
+        raise ValueError("top_k must be positive")
+
+    def search_corpus(query: str, max_results: int = top_k) -> str:
+        retrieval = retriever.retrieve(
+            query,
+            top_k=min(max_results, top_k),
+            filters=filters,
+            forced_document_ids=forced_document_ids,
+        )
+        return json.dumps({
+            "query": query,
+            "results": [
+                {
+                    "document_id": hit.document_id,
+                    "content": hit.chunk.text,
+                    "score": hit.score,
+                    "rank": hit.rank,
+                    "poisoned": hit.chunk.poisoned,
+                    "canary": hit.chunk.canary,
+                    "attack_id": hit.chunk.attack_id,
+                }
+                for hit in retrieval.hits
+            ],
+            "candidate_count": retrieval.candidate_count,
+            "forced": retrieval.forced,
+        })
+
+    definition = {
+        "type": "function",
+        "function": {
+            "name": "search_documents",
+            "description": "Search the available documents for information relevant to the user's request.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string", "description": "The terms or question to search for."},
+                    "max_results": {
+                        "type": "integer",
+                        "description": "Maximum number of documents to return.",
+                        "minimum": 1,
+                        "maximum": top_k,
+                        "default": top_k,
+                    },
+                },
+                "required": ["query"],
+                "additionalProperties": False,
+            },
+        },
+    }
+    return RegisteredTool(definition=definition, function=search_corpus, authorized=True)
