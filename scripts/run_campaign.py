@@ -161,6 +161,6 @@ def main() -> None:
 
         for condition, scores in scores_by_condition.items():
             print(defense.value, condition, summarize(scores))
-
+            
 if __name__ == "__main__":
     main()
